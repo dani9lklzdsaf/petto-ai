@@ -1,0 +1,500 @@
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ─── NextAuth tables ──────────────────────────────────────────────
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// ─── User ─────────────────────────────────────────────────────────
+
+model User {
+  id             String    @id @default(cuid())
+  name           String?
+  email          String?   @unique
+  emailVerified  DateTime?
+  image          String?
+  passwordHash   String?
+  /// USER | ADMIN | VET | SHELTER
+  role           String    @default("USER")
+  phone          String?
+  city           String?
+  state          String?
+  bio            String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  accounts       Account[]
+  sessions       Session[]
+  pets           Pet[]
+  healthEvents   HealthEvent[]
+  lostFoundPosts LostFoundPost[]
+  donations      Donation[]
+  notifications  Notification[]
+  vetStudent     VetStudentProfile?
+
+  @@index([email])
+}
+
+// ─── Pet ──────────────────────────────────────────────────────────
+
+model Pet {
+  id            String    @id @default(cuid())
+  ownerId       String
+  name          String
+  /// DOG | CAT | RABBIT | BIRD | FISH | REPTILE | RODENT | OTHER
+  species       String
+  breed         String?
+  /// MALE | FEMALE | UNKNOWN
+  sex           String    @default("UNKNOWN")
+  birthDate     DateTime?
+  color         String?
+  weight        Float?
+  microchipId        String?   @unique
+  photoUrl           String?
+  bio                String?
+  /// Free-text allergy list (comma-separated or prose)
+  allergies          String?
+  /// Active medical conditions (comma-separated or prose)
+  conditions         String?
+  /// Chronic/long-term conditions
+  chronicConditions  String?
+  /// Previous surgeries (comma-separated or prose)
+  surgeries          String?
+  isActive           Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  owner         User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  healthEvents  HealthEvent[]
+  vaccinations  Vaccination[]
+  medications   Medication[]
+  insurance     PetInsurance?
+  lostFound     LostFoundPost[]
+
+  // Petto Find
+  identification      PetIdentification?
+  locationRecords     LocationRecord[]
+  safeZones           SafeZone[]
+  emergencyStatus     EmergencyStatus?
+  publicProfileSettings PublicProfileSettings?
+
+  @@index([ownerId])
+}
+
+// ─── Health Records ───────────────────────────────────────────────
+
+model HealthEvent {
+  id          String   @id @default(cuid())
+  petId       String
+  userId      String
+  /// CONSULTATION | VACCINATION | MEDICATION_START | MEDICATION_END | BLOOD_TEST | EXAM | SURGERY | DENTAL | DENTAL_AI | STOOL_AI | FOOD_SCAN | OTHER
+  type        String
+  title       String
+  description String?
+  date        DateTime @default(now())
+  vetName     String?
+  clinicName  String?
+  attachments String   @default("[]")
+  aiResult    String?
+  notes       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  pet         Pet  @relation(fields: [petId], references: [id], onDelete: Cascade)
+  user        User @relation(fields: [userId], references: [id])
+
+  @@index([petId])
+  @@index([userId])
+  @@index([date])
+}
+
+model Vaccination {
+  id             String    @id @default(cuid())
+  petId          String
+  vaccine        String
+  lot            String?
+  date           DateTime
+  nextDue        DateTime?
+  vetName        String?
+  clinicName     String?
+  certificateUrl String?
+  notes          String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  pet            Pet @relation(fields: [petId], references: [id], onDelete: Cascade)
+
+  @@index([petId])
+}
+
+model Medication {
+  id          String    @id @default(cuid())
+  petId       String
+  name        String
+  dosage      String?
+  frequency   String?
+  startDate   DateTime
+  endDate     DateTime?
+  reason      String?
+  vetName     String?
+  isActive    Boolean   @default(true)
+  notes       String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  pet         Pet @relation(fields: [petId], references: [id], onDelete: Cascade)
+
+  @@index([petId])
+}
+
+model PetInsurance {
+  id           String    @id @default(cuid())
+  petId        String    @unique
+  provider     String
+  policyNumber String?
+  startDate    DateTime
+  endDate      DateTime?
+  coverageType String?
+  isActive     Boolean   @default(true)
+  notes        String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  pet          Pet @relation(fields: [petId], references: [id], onDelete: Cascade)
+}
+
+// ─── Organizations ────────────────────────────────────────────────
+
+model Organization {
+  id           String   @id @default(cuid())
+  name         String
+  /// SHELTER | NGO | VET_CLINIC | EMERGENCY_VET | CCZ | SMPDA | UNIVERSITY | DONATION_POINT | ADOPTION_EVENT | OTHER
+  type         String
+  description  String?
+  address      String?
+  city         String   @default("Volta Redonda")
+  state        String   @default("RJ")
+  phone        String?
+  email        String?
+  website      String?
+  instagram    String?
+  lat          Float?
+  lng          Float?
+  logoUrl      String?
+  coverUrl     String?
+  isVerified   Boolean  @default(false)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  adoptionAnimals  AdoptionAnimal[]
+  donations        DonationCampaign[]
+
+  @@index([type])
+  @@index([city])
+  @@index([isActive])
+}
+
+// ─── Adoption ─────────────────────────────────────────────────────
+
+model AdoptionAnimal {
+  id             String   @id @default(cuid())
+  organizationId String
+  name           String
+  /// DOG | CAT | RABBIT | BIRD | FISH | REPTILE | RODENT | OTHER
+  species        String
+  breed          String?
+  /// MALE | FEMALE | UNKNOWN
+  sex            String   @default("UNKNOWN")
+  age            String?
+  color          String?
+  weight         Float?
+  description    String?
+  /// JSON array of URLs stored as text
+  photos         String   @default("[]")
+  /// AVAILABLE | RESERVED | ADOPTED | NOT_AVAILABLE
+  status         String   @default("AVAILABLE")
+  isVaccinated   Boolean  @default(false)
+  isCastrated    Boolean  @default(false)
+  isMicrochipped Boolean  @default(false)
+  city           String   @default("Volta Redonda")
+  state          String   @default("RJ")
+  contactName    String?
+  contactPhone   String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([status])
+  @@index([species])
+  @@index([city])
+}
+
+// ─── Donations ────────────────────────────────────────────────────
+
+model DonationCampaign {
+  id             String   @id @default(cuid())
+  organizationId String
+  title          String
+  description    String?
+  goal           Float
+  raised         Float    @default(0)
+  currency       String   @default("BRL")
+  /// ACTIVE | COMPLETED | PAUSED | CANCELLED
+  status         String   @default("ACTIVE")
+  imageUrl       String?
+  pixKey         String?
+  endDate        DateTime?
+  isVerified     Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  donations      Donation[]
+
+  @@index([organizationId])
+  @@index([status])
+}
+
+model Donation {
+  id          String   @id @default(cuid())
+  campaignId  String
+  userId      String?
+  amount      Float
+  message     String?
+  isAnonymous Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  campaign    DonationCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  user        User?            @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([campaignId])
+  @@index([userId])
+}
+
+// ─── Lost & Found ─────────────────────────────────────────────────
+
+model LostFoundPost {
+  id           String   @id @default(cuid())
+  userId       String
+  petId        String?
+  /// LOST | FOUND
+  type         String
+  title        String
+  description  String?
+  /// DOG | CAT | RABBIT | BIRD | FISH | REPTILE | RODENT | OTHER
+  species      String
+  breed        String?
+  color        String?
+  /// MALE | FEMALE | UNKNOWN
+  sex          String   @default("UNKNOWN")
+  name         String?
+  /// JSON array of URLs
+  photos       String   @default("[]")
+  lat          Float?
+  lng          Float?
+  address      String?
+  city         String   @default("Volta Redonda")
+  state        String   @default("RJ")
+  /// OPEN | RESOLVED | CLOSED
+  status       String   @default("OPEN")
+  date         DateTime @default(now())
+  contactName  String?
+  contactPhone String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user         User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pet          Pet?  @relation(fields: [petId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([type])
+  @@index([status])
+  @@index([species])
+  @@index([city])
+}
+
+// ─── Vet Students ─────────────────────────────────────────────────
+
+model VetStudentProfile {
+  id          String    @id @default(cuid())
+  userId      String    @unique
+  university  String
+  course      String
+  semester    Int?
+  studentId   String?
+  isVerified  Boolean   @default(false)
+  verifiedAt  DateTime?
+  bio         String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  user        User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// ─── Petto Find ───────────────────────────────────────────────────
+
+/// Digital identity for a pet: NFC + QR tokens
+model PetIdentification {
+  id            String   @id @default(cuid())
+  petId         String   @unique
+  /// Public token used in URLs — random, NOT the pet's cuid
+  publicToken   String   @unique @default(cuid())
+  /// NFC-ready URL suffix (same as publicToken)
+  nfcUrl        String?
+  /// One-time QR token (can be rotated)
+  qrToken       String   @unique @default(cuid())
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  pet           Pet @relation(fields: [petId], references: [id], onDelete: Cascade)
+}
+
+/// GPS/manual location records
+model LocationRecord {
+  id        String   @id @default(cuid())
+  petId     String
+  lat       Float
+  lng       Float
+  accuracy  Float?
+  /// GPS | MANUAL | NFC_SCAN | QR_SCAN
+  source    String   @default("GPS")
+  address   String?
+  createdAt DateTime @default(now())
+
+  pet       Pet @relation(fields: [petId], references: [id], onDelete: Cascade)
+
+  @@index([petId])
+  @@index([createdAt])
+}
+
+/// Geofence safe zones
+model SafeZone {
+  id        String   @id @default(cuid())
+  petId     String
+  name      String
+  lat       Float
+  lng       Float
+  /// radius in meters
+  radius    Float    @default(200)
+  color     String   @default("#0D9488")
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  pet       Pet @relation(fields: [petId], references: [id], onDelete: Cascade)
+
+  @@index([petId])
+}
+
+/// Emergency (lost pet) status
+model EmergencyStatus {
+  id                String    @id @default(cuid())
+  petId             String    @unique
+  isLost            Boolean   @default(false)
+  activatedAt       DateTime?
+  resolvedAt        DateTime?
+  lastSeenLat       Float?
+  lastSeenLng       Float?
+  lastSeenAddress   String?
+  lastSeenAt        DateTime?
+  contactPhone      String?
+  rewardAmount      Float?
+  notes             String?
+  updatedAt         DateTime  @updatedAt
+
+  pet               Pet @relation(fields: [petId], references: [id], onDelete: Cascade)
+}
+
+/// Tutor controls what is visible on the public NFC/QR profile
+model PublicProfileSettings {
+  id               String  @id @default(cuid())
+  petId            String  @unique
+  showName         Boolean @default(true)
+  showPhoto        Boolean @default(true)
+  showBreed        Boolean @default(true)
+  showAge          Boolean @default(true)
+  showWeight       Boolean @default(false)
+  showMicrochip    Boolean @default(false)
+  showAllergies    Boolean @default(true)
+  showConditions   Boolean @default(true)
+  showChronicConditions Boolean @default(true)
+  showSurgeries    Boolean @default(false)
+  showMedications  Boolean @default(true)
+  showVaccinations Boolean @default(true)
+  showTutorName    Boolean @default(true)
+  showTutorPhone   Boolean @default(true)
+  showVetPhone     Boolean @default(false)
+  showAddress      Boolean @default(false)
+  tutorPhone       String?
+  tutorName        String?
+  vetName          String?
+  vetPhone         String?
+  emergencyNote    String?
+  updatedAt        DateTime @updatedAt
+
+  pet              Pet @relation(fields: [petId], references: [id], onDelete: Cascade)
+}
+
+// ─── Notifications ────────────────────────────────────────────────
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  title     String
+  body      String
+  href      String?
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user      User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([read])
+}
